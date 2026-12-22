@@ -141,6 +141,18 @@ static void power_button_event_cb(lv_event_t *event)
     if (lv_event_get_code(event) == LV_EVENT_CLICKED) control_power_off();
 }
 
+
+static lv_obj_t *s_camera_modal, *s_camera_image;
+static void camera_close_cb(lv_event_t *e){(void)e;camera_mgr_stop();if(s_camera_modal)lv_obj_add_flag(s_camera_modal,LV_OBJ_FLAG_HIDDEN);}
+static void camera_open_cb(lv_event_t *e){(void)e;if(!camera_mgr_available()){ui_show_message("Camera module unavailable");return;}lv_obj_remove_flag(s_camera_modal,LV_OBJ_FLAG_HIDDEN);esp_err_t err=camera_mgr_start(s_camera_image);if(err!=ESP_OK)ESP_LOGW(TAG,"Camera start: %s",esp_err_to_name(err));}
+static void create_camera_panel(lv_obj_t *screen){
+ lv_obj_t *btn=lv_button_create(screen);lv_obj_set_size(btn,150,58);lv_obj_align(btn,LV_ALIGN_BOTTOM_RIGHT,-180,-18);lv_obj_add_event_cb(btn,camera_open_cb,LV_EVENT_CLICKED,NULL);
+ lv_obj_t *label=lv_label_create(btn);lv_label_set_text(label,"CAMERA");style_label(label,0xFFFFFF,16);lv_obj_center(label);
+ s_camera_modal=lv_obj_create(lv_layer_top());lv_obj_remove_style_all(s_camera_modal);lv_obj_set_size(s_camera_modal,LV_PCT(100),LV_PCT(100));lv_obj_set_style_bg_color(s_camera_modal,lv_color_black(),0);lv_obj_set_style_bg_opa(s_camera_modal,LV_OPA_90,0);lv_obj_add_flag(s_camera_modal,LV_OBJ_FLAG_HIDDEN);
+ s_camera_image=lv_image_create(s_camera_modal);lv_obj_set_size(s_camera_image,640,480);lv_obj_center(s_camera_image);
+ lv_obj_t *close=lv_button_create(s_camera_modal);lv_obj_set_size(close,120,50);lv_obj_align(close,LV_ALIGN_TOP_RIGHT,-20,20);lv_obj_add_event_cb(close,camera_close_cb,LV_EVENT_CLICKED,NULL);lv_obj_t *cl=lv_label_create(close);lv_label_set_text(cl,"CLOSE");lv_obj_center(cl);
+}
+
 void ui_init(void)
 {
     bsp_display_lock(portMAX_DELAY);
@@ -242,6 +254,7 @@ void ui_init(void)
     style_label(power_label, 0xFFFFFF, 16);
     lv_obj_center(power_label);
 
+    create_camera_panel(screen);
     bring_overlays_front();
     bsp_display_unlock();
     ESP_LOGI(TAG, "UI ready: %dx%d logical pixels", width, height);
