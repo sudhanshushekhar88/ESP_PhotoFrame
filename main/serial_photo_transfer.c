@@ -65,7 +65,6 @@ static bool valid_filename(const char *name)
  */
 static bool receive_one_file(const char *root)
 {
-    uint8_t magic[4];
     uint8_t window[4] = {0};
     /* Scan for magic so UART console text before a host frame is harmless. */
     for (;;) {
@@ -73,7 +72,6 @@ static bool receive_one_file(const char *root)
         if (uart_read_exact(&byte, 1, pdMS_TO_TICKS(30000)) != ESP_OK) return false;
         window[0] = window[1]; window[1] = window[2]; window[2] = window[3]; window[3] = byte;
         if (window[0] == 'P' && window[1] == 'F' && window[2] == 'U' && window[3] == 'P') {
-            memcpy(magic, window, sizeof(magic));
             break;
         }
     }
@@ -141,10 +139,10 @@ static bool receive_one_file(const char *root)
     send_byte(ACK);
     ESP_LOGI(TAG, "Serial upload complete: %s (%" PRIu32 " bytes, CRC %08" PRIx32 ")",
              final_path, file_size, crc);
-    if (strcasecmp(strrchr(filename, '.') ? strrchr(filename, '.') : "", ".json") != 0) {
-        (void)photo_mgr_scan();
-        control_storage_changed();
-    }
+    /* Rescan/repaint for images and sidecars alike; a JSON sidecar may arrive
+     * immediately after its image and updates the visible metadata panel. */
+    (void)photo_mgr_scan();
+    control_storage_changed();
     return true;
 }
 
