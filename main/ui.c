@@ -132,6 +132,8 @@ static void bring_overlays_front(void)
     if (s_meta_panel) lv_obj_move_to_index(s_meta_panel, -1);
     if (s_wifi_status_panel) lv_obj_move_to_index(s_wifi_status_panel, -1);
     if (s_wifi_setup_panel) lv_obj_move_to_index(s_wifi_setup_panel, -1);
+    /* Keep the power control reachable above the full-screen Wi-Fi setup panel. */
+    if (s_power_button) lv_obj_move_to_index(s_power_button, -1);
 }
 
 static void power_button_event_cb(lv_event_t *event)
