@@ -5,6 +5,7 @@
 #include "wifi_mgr.h"
 #include "weather_mgr.h"
 #include "music_mgr.h"
+#include "serial_photo_transfer.h"
 #include "bsp/esp32_p4_wifi6_touch_lcd_x.h"
 #include "bsp/display.h"
 #include "bsp/touch.h"
@@ -126,7 +127,12 @@ void app_main(void)
     esp_err_t tf_err = storage_mgr_mount_tf();
     if (tf_err != ESP_OK) {
         ESP_LOGW(TAG, "TF-card startup: %s", esp_err_to_name(tf_err));
+    } else {
+        esp_err_t serial_err = serial_photo_transfer_start();
+        if (serial_err != ESP_OK) {
+            ESP_LOGW(TAG, "Serial photo transfer unavailable: %s", esp_err_to_name(serial_err));
+        }
     }
 
-    ESP_LOGI(TAG, "Ready: join the PhotoFrame hotspot and open http://192.168.4.1 to upload photos");
+    ESP_LOGI(TAG, "Ready: Wi-Fi portal http://192.168.4.1; serial photo receiver COM3 @115200");
 }
