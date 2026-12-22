@@ -129,3 +129,8 @@ idf.py -p COM3 flash monitor
 ```
 
 Before flashing, confirm the generated `sdkconfig` has `CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE=y`, `CONFIG_ESP_HOSTED_PRIV_SDIO_OPTION=y` and SPI is not selected. In the boot log, the ESP-Hosted transport must identify SDIO, not SPI. If it still chooses SPI or reports no C6 link, stop and share the generated config lines and full Hosted startup log. The Waveshare board uses factory C6 hosted firmware; do not flash a random or generic C6 image.
+
+
+## ESP-IDF 6 cJSON component declaration
+
+Keep `espressif/cjson: "^1.7.19"` in `main/idf_component.yml`. Do **not** add `cjson` or the removed built-in `json` component to `PRIV_REQUIRES` in `main/CMakeLists.txt`. ESP-IDF 6's migration guide specifies the Component Manager manifest as the dependency source; the C source can continue including `cJSON.h`. After pulling this correction, run `idf.py reconfigure` so Component Manager resolves the declared package, then build.
