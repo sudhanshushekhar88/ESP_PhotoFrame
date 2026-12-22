@@ -3,12 +3,6 @@
 #include "sdkconfig.h"
 #include "driver/gpio.h"
 
-/* Project identity and attribution shown on the display. */
-#define DPF_OWNER_NAME          "Sudhanshu Shekhar"
-#define DPF_OWNER_URL           "https://github.com/sudhanshushekhar88"
-#define DPF_HARDWARE_NAME       "Waveshare ESP32-P4 WiFi6 Touch LCD X"
-#define DPF_HARDWARE_URL       "https://docs.waveshare.com/ESP32-P4-WIFI6-Touch-LCD-X"
-
 /* Expansion-header signals. Verify the silkscreen and board revision before wiring. */
 #define DPF_FAN_GATE_GPIO       GPIO_NUM_48  /* 40-pin header physical pin 1 */
 #define DPF_IR_RX_GPIO          GPIO_NUM_47  /* 40-pin header physical pin 3 */

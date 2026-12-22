@@ -4,8 +4,11 @@
 #include "bsp/esp32_p4_wifi6_touch_lcd_x.h"
 #include "lvgl.h"
 #include "esp_log.h"
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
+#include <sys/stat.h>
 
 static const char *TAG = "dpf_ui";
 static lv_obj_t *s_image[2];
@@ -13,10 +16,28 @@ static char s_image_path[2][DPF_MAX_PATH + 4];
 static int s_current_image = -1;
 static lv_obj_t *s_weather_panel, *s_weather_icon, *s_city_label, *s_temp_label, *s_weather_label;
 static lv_obj_t *s_meta_panel, *s_photo_name, *s_photo_location, *s_photo_date, *s_status_label;
-static lv_obj_t *s_footer_panel, *s_owner_label, *s_owner_url_label, *s_hw_label, *s_clock_label;
 static lv_obj_t *s_power_button;
 static lv_obj_t *s_fan_panel, *s_fan_label;
 static lv_obj_t *s_message_label;
+static lv_obj_t *s_wifi_setup_panel, *s_wifi_setup_status;
+static lv_obj_t *s_wifi_status_panel, *s_wifi_status_label, *s_wifi_status_qr;
+
+static void normalize_image_extension(char *path)
+{
+    char *extension = strrchr(path, '.');
+    char *separator = strrchr(path, '/');
+    if (!extension || (separator && extension < separator) ||
+        (strcasecmp(extension, ".jpg") && strcasecmp(extension, ".jpeg") &&
+         strcasecmp(extension, ".png") && strcasecmp(extension, ".qoi") &&
+         strcasecmp(extension, ".sjpg") && strcasecmp(extension, ".spng"))) {
+        return;
+    }
+
+    /* The decoder matches lowercase extensions; FAT filesystem lookup is case-insensitive. */
+    for (; *extension; ++extension) {
+        *extension = (char)tolower((unsigned char)*extension);
+    }
+}
 
 static void style_panel(lv_obj_t *obj)
 {
@@ -62,6 +83,7 @@ static void weather_icon_draw(int code)
 {
     if (!s_weather_icon) return;
     lv_obj_clean(s_weather_icon);
+    if (code < 0) return;
     bool sunny = (code <= 1);
     bool partly = (code == 2);
     bool fog = (code == 45 || code == 48);
@@ -108,7 +130,8 @@ static void bring_overlays_front(void)
     if (s_fan_panel) lv_obj_move_to_index(s_fan_panel, -1);
     if (s_weather_panel) lv_obj_move_to_index(s_weather_panel, -1);
     if (s_meta_panel) lv_obj_move_to_index(s_meta_panel, -1);
-    if (s_footer_panel) lv_obj_move_to_index(s_footer_panel, -1);
+    if (s_wifi_status_panel) lv_obj_move_to_index(s_wifi_status_panel, -1);
+    if (s_wifi_setup_panel) lv_obj_move_to_index(s_wifi_setup_panel, -1);
 }
 
 static void power_button_event_cb(lv_event_t *event)
@@ -157,14 +180,17 @@ void ui_init(void)
     style_label(s_city_label, 0xF7FAFC, 18);
     lv_obj_set_width(s_city_label, 210);
     lv_label_set_long_mode(s_city_label, LV_LABEL_LONG_MODE_DOTS);
+    lv_label_set_text(s_city_label, "Local weather");
     lv_obj_align(s_city_label, LV_ALIGN_TOP_LEFT, 68, 0);
     s_temp_label = lv_label_create(s_weather_panel);
     style_label(s_temp_label, 0xFFFFFF, 26);
+    lv_label_set_text(s_temp_label, "--°C");
     lv_obj_align(s_temp_label, LV_ALIGN_TOP_LEFT, 68, 25);
     s_weather_label = lv_label_create(s_weather_panel);
     style_label(s_weather_label, 0xB8C4D0, 14);
+    lv_label_set_text(s_weather_label, "Waiting for Wi-Fi");
     lv_obj_align(s_weather_label, LV_ALIGN_TOP_LEFT, 68, 62);
-    weather_icon_draw(0);
+    weather_icon_draw(-1);
 
     s_meta_panel = lv_obj_create(screen);
     style_panel(s_meta_panel);
@@ -189,28 +215,16 @@ void ui_init(void)
     lv_obj_align(s_status_label, LV_ALIGN_BOTTOM_LEFT, 0, 0);
     lv_label_set_text(s_status_label, "SLIDESHOW  •  MUSIC READY");
 
-    s_footer_panel = lv_obj_create(screen);
-    style_panel(s_footer_panel);
-    lv_obj_set_size(s_footer_panel, 430, 122);
-    lv_obj_align(s_footer_panel, LV_ALIGN_BOTTOM_RIGHT, -18, -18);
-    s_owner_label = lv_label_create(s_footer_panel);
-    style_label(s_owner_label, 0xFFFFFF, 15);
-    lv_label_set_text_fmt(s_owner_label, "© %s", DPF_OWNER_NAME);
-    lv_obj_align(s_owner_label, LV_ALIGN_TOP_LEFT, 0, 0);
-    s_owner_url_label = lv_label_create(s_footer_panel);
-    style_label(s_owner_url_label, 0xA8D7FF, 11);
-    lv_label_set_text(s_owner_url_label, DPF_OWNER_URL);
-    lv_obj_align(s_owner_url_label, LV_ALIGN_TOP_LEFT, 0, 22);
-    s_hw_label = lv_label_create(s_footer_panel);
-    style_label(s_hw_label, 0xB8C4D0, 11);
-    lv_label_set_text(s_hw_label, "Hardware documentation: " DPF_HARDWARE_URL);
-    lv_obj_set_width(s_hw_label, 395);
-    lv_label_set_long_mode(s_hw_label, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_align(s_hw_label, LV_ALIGN_TOP_LEFT, 0, 43);
-    s_clock_label = lv_label_create(s_footer_panel);
-    style_label(s_clock_label, 0xE5EDF5, 15);
-    lv_label_set_text(s_clock_label, "--:--");
-    lv_obj_align(s_clock_label, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
+    s_wifi_status_panel = lv_obj_create(screen);
+    style_panel(s_wifi_status_panel);
+    lv_obj_set_size(s_wifi_status_panel, 580, 68);
+    lv_obj_align(s_wifi_status_panel, LV_ALIGN_TOP_MID, 0, 18);
+    s_wifi_status_label = lv_label_create(s_wifi_status_panel);
+    style_label(s_wifi_status_label, 0xE5EDF5, 14);
+    lv_obj_set_width(s_wifi_status_label, 550);
+    lv_label_set_long_mode(s_wifi_status_label, LV_LABEL_LONG_MODE_WRAP);
+    lv_obj_center(s_wifi_status_label);
+    lv_obj_add_flag(s_wifi_status_panel, LV_OBJ_FLAG_HIDDEN);
 
     s_power_button = lv_button_create(screen);
     lv_obj_set_size(s_power_button, 148, 64);
@@ -231,16 +245,154 @@ void ui_init(void)
     ESP_LOGI(TAG, "UI ready: %dx%d logical pixels", width, height);
 }
 
+void ui_show_wifi_setup(const char *ssid, const char *password)
+{
+    bsp_display_lock(portMAX_DELAY);
+    lv_obj_t *screen = lv_screen_active();
+    if (s_wifi_setup_panel) {
+        lv_obj_delete(s_wifi_setup_panel);
+        s_wifi_setup_panel = NULL;
+    }
+
+    s_wifi_setup_panel = lv_obj_create(screen);
+    lv_obj_remove_style_all(s_wifi_setup_panel);
+    lv_obj_set_size(s_wifi_setup_panel, 920, 590);
+    lv_obj_center(s_wifi_setup_panel);
+    lv_obj_set_style_bg_color(s_wifi_setup_panel, lv_color_hex(0x101820), 0);
+    lv_obj_set_style_bg_opa(s_wifi_setup_panel, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(s_wifi_setup_panel, 24, 0);
+    lv_obj_set_style_border_width(s_wifi_setup_panel, 1, 0);
+    lv_obj_set_style_border_color(s_wifi_setup_panel, lv_color_hex(0x526171), 0);
+    lv_obj_clear_flag(s_wifi_setup_panel, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *title = lv_label_create(s_wifi_setup_panel);
+    style_label(title, 0xFFFFFF, 26);
+    lv_label_set_text(title, "Connect this photo frame to Wi-Fi");
+    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 24);
+
+    lv_obj_t *qr = lv_qrcode_create(s_wifi_setup_panel);
+    lv_qrcode_set_size(qr, 280);
+    lv_qrcode_set_dark_color(qr, lv_color_hex(0x081018));
+    lv_qrcode_set_light_color(qr, lv_color_white());
+    lv_obj_align(qr, LV_ALIGN_TOP_LEFT, 42, 94);
+
+    char qr_data[128];
+    snprintf(qr_data, sizeof(qr_data), "WIFI:T:WPA;S:%s;P:%s;;",
+             ssid ? ssid : "", password ? password : "");
+    lv_result_t qr_result = lv_qrcode_update(qr, qr_data, strlen(qr_data));
+    if (qr_result != LV_RESULT_OK) {
+        ESP_LOGE(TAG, "Could not encode Wi-Fi setup QR code");
+    }
+
+    lv_obj_t *credentials = lv_label_create(s_wifi_setup_panel);
+    style_label(credentials, 0xD8E0E8, 14);
+    lv_obj_set_width(credentials, 310);
+    lv_label_set_long_mode(credentials, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text_fmt(credentials, "Setup network: %s\nPassword: %s",
+                          ssid ? ssid : "", password ? password : "");
+    lv_obj_align(credentials, LV_ALIGN_TOP_LEFT, 40, 390);
+
+    lv_obj_t *instructions = lv_label_create(s_wifi_setup_panel);
+    style_label(instructions, 0xE5EDF5, 18);
+    lv_obj_set_width(instructions, 500);
+    lv_label_set_long_mode(instructions, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(instructions,
+                      "1. Scan the QR code to join the PhotoFrame network.\n"
+                      "2. Open http://192.168.4.1 in a browser.\n"
+                      "3. Upload images to the TF card or set up home Wi-Fi.\n"
+                      "The hotspot stays on for later photo uploads.");
+    lv_obj_align(instructions, LV_ALIGN_TOP_LEFT, 390, 112);
+
+    s_wifi_setup_status = lv_label_create(s_wifi_setup_panel);
+    style_label(s_wifi_setup_status, 0xA8D7FF, 16);
+    lv_obj_set_width(s_wifi_setup_status, 480);
+    lv_label_set_long_mode(s_wifi_setup_status, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(s_wifi_setup_status, "Waiting for Wi-Fi credentials.");
+    lv_obj_align(s_wifi_setup_status, LV_ALIGN_TOP_LEFT, 390, 330);
+
+    lv_obj_t *note = lv_label_create(s_wifi_setup_panel);
+    style_label(note, 0xB8C4D0, 14);
+    lv_obj_set_width(note, 480);
+    lv_label_set_long_mode(note, LV_LABEL_LONG_MODE_WRAP);
+    lv_label_set_text(note, "Upload JPG, JPEG, or PNG files from a phone or laptop.");
+    lv_obj_align(note, LV_ALIGN_TOP_LEFT, 390, 425);
+
+    lv_obj_add_flag(s_wifi_status_panel, LV_OBJ_FLAG_HIDDEN);
+    bring_overlays_front();
+    bsp_display_unlock();
+}
+
+void ui_set_wifi_setup_status(const char *status)
+{
+    if (!status || !s_wifi_setup_status) return;
+    bsp_display_lock(portMAX_DELAY);
+    if (s_wifi_setup_status) lv_label_set_text(s_wifi_setup_status, status);
+    bsp_display_unlock();
+}
+
+void ui_show_upload_portal(const char *ssid, const char *password)
+{
+    bsp_display_lock(portMAX_DELAY);
+    if (s_wifi_setup_panel) {
+        lv_obj_delete(s_wifi_setup_panel);
+        s_wifi_setup_panel = NULL;
+        s_wifi_setup_status = NULL;
+    }
+    if (s_wifi_status_panel) {
+        lv_obj_set_size(s_wifi_status_panel, 660, 196);
+        if (!s_wifi_status_qr) {
+            s_wifi_status_qr = lv_qrcode_create(s_wifi_status_panel);
+            lv_qrcode_set_size(s_wifi_status_qr, 160);
+            lv_qrcode_set_dark_color(s_wifi_status_qr, lv_color_hex(0x081018));
+            lv_qrcode_set_light_color(s_wifi_status_qr, lv_color_white());
+            lv_obj_align(s_wifi_status_qr, LV_ALIGN_LEFT_MID, 12, 0);
+        }
+        char qr_data[128];
+        snprintf(qr_data, sizeof(qr_data), "WIFI:T:WPA;S:%s;P:%s;;",
+                 ssid ? ssid : "", password ? password : "");
+        if (lv_qrcode_update(s_wifi_status_qr, qr_data, strlen(qr_data)) != LV_RESULT_OK) {
+            ESP_LOGE(TAG, "Could not encode upload Wi-Fi QR code");
+        }
+        lv_obj_set_width(s_wifi_status_label, 455);
+        lv_obj_align(s_wifi_status_label, LV_ALIGN_LEFT_MID, 184, 0);
+        lv_label_set_text_fmt(s_wifi_status_label,
+                              "Scan to join %s\nPassword: %s\nOpen http://192.168.4.1 to upload photos",
+                              ssid ? ssid : "", password ? password : "");
+        lv_obj_clear_flag(s_wifi_status_panel, LV_OBJ_FLAG_HIDDEN);
+    }
+    bring_overlays_front();
+    bsp_display_unlock();
+}
+
+void ui_set_wifi_status(const char *status)
+{
+    if (!status) return;
+    bsp_display_lock(portMAX_DELAY);
+    lv_label_set_text(s_wifi_status_label, status);
+    lv_obj_clear_flag(s_wifi_status_panel, LV_OBJ_FLAG_HIDDEN);
+    bring_overlays_front();
+    bsp_display_unlock();
+}
+
 void ui_show_photo(const dpf_photo_info_t *photo)
 {
     if (!photo || !photo->path[0]) return;
     bsp_display_lock(portMAX_DELAY);
+    struct stat source_stat;
+    if (stat(photo->path, &source_stat) != 0 || !S_ISREG(source_stat.st_mode)) {
+        ESP_LOGW("dpf_ui", "Photo source is missing: %s", photo->path);
+        bsp_display_unlock();
+        ui_show_message("Photo is unavailable. Re-upload it through the portal.");
+        return;
+    }
     int target = (s_current_image == 0) ? 1 : 0;
     lv_obj_t *next = s_image[target];
     lv_obj_t *old = (s_current_image >= 0) ? s_image[s_current_image] : NULL;
 
     lv_anim_delete(next, NULL);
     snprintf(s_image_path[target], sizeof(s_image_path[target]), "S:%s", photo->path);
+    normalize_image_extension(s_image_path[target]);
+    ESP_LOGI("dpf_ui", "Displaying photo %s", photo->path);
     lv_image_set_src(next, s_image_path[target]);
     lv_obj_set_style_opa(next, LV_OPA_TRANSP, 0);
     lv_obj_move_to_index(next, -1);
@@ -293,22 +445,15 @@ void ui_set_weather(const char *city, const char *region, float temperature_c,
 {
     bsp_display_lock(portMAX_DELAY);
     char place[128];
-    if (region && region[0]) snprintf(place, sizeof(place), "%s, %s", city ? city : "", region);
-    else strlcpy(place, city ? city : "Weather", sizeof(place));
+    const char *city_name = city && city[0] ? city : "Local weather";
+    if (region && region[0]) snprintf(place, sizeof(place), "%s, %s", city_name, region);
+    else strlcpy(place, city_name, sizeof(place));
     lv_label_set_text(s_city_label, place);
     if (valid) lv_label_set_text_fmt(s_temp_label, "%.1f°C", temperature_c);
     else lv_label_set_text(s_temp_label, "--°C");
-    lv_label_set_text(s_weather_label, description ? description : "Weather");
+    lv_label_set_text(s_weather_label, description ? description : "Weather unavailable");
     weather_icon_draw(weather_code);
     bring_overlays_front();
-    bsp_display_unlock();
-}
-
-void ui_set_clock(const char *clock_text)
-{
-    if (!clock_text) return;
-    bsp_display_lock(portMAX_DELAY);
-    lv_label_set_text(s_clock_label, clock_text);
     bsp_display_unlock();
 }
 

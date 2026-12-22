@@ -53,6 +53,26 @@ static void scan_directory(const char *dir_path, int depth)
                 scan_directory(path, depth - 1);
             }
         } else if (S_ISREG(st.st_mode) && has_image_extension(entry->d_name)) {
+            FILE *probe = fopen(path, "rb");
+            if (probe) {
+                unsigned char magic[12] = {0};
+                size_t magic_size = fread(magic, 1, sizeof(magic), probe);
+                fclose(probe);
+                if (magic_size >= 3 && magic[0] == 0xFF &&
+                    magic[1] == 0xD8 && magic[2] == 0xFF) {
+                    ESP_LOGI(TAG, "JPEG candidate %s (%ld bytes)",
+                             path, (long)st.st_size);
+                } else if (magic_size >= 8 && magic[0] == 0x89 &&
+                           magic[1] == 'P' && magic[2] == 'N' &&
+                           magic[3] == 'G') {
+                    ESP_LOGI(TAG, "PNG candidate %s (%ld bytes)",
+                             path, (long)st.st_size);
+                } else {
+                    ESP_LOGW(TAG, "Skipping unsupported or renamed image %s (%ld bytes)",
+                             path, (long)st.st_size);
+                    continue;
+                }
+            }
             strlcpy(s_paths[s_count++], path, DPF_MAX_PATH);
         }
     }

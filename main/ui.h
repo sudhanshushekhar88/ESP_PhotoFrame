@@ -13,8 +13,11 @@ typedef struct {
 void ui_init(void);
 void ui_show_photo(const dpf_photo_info_t *photo);
 void ui_show_message(const char *message);
+void ui_show_wifi_setup(const char *ssid, const char *password);
+void ui_set_wifi_setup_status(const char *status);
+void ui_show_upload_portal(const char *ssid, const char *password);
+void ui_set_wifi_status(const char *status);
 void ui_set_weather(const char *city, const char *region, float temperature_c,
                     int weather_code, const char *description, bool valid);
-void ui_set_clock(const char *clock_text);
 void ui_set_playback_state(bool playing, bool slideshow_running);
 void ui_set_fan_state(bool running, float temperature_c, bool sensor_valid);
