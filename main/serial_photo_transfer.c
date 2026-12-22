@@ -1,5 +1,6 @@
 #include "serial_photo_transfer.h"
 #include "storage_mgr.h"
+#include "dpf_config.h"
 #include "control.h"
 #include "photo_mgr.h"
 #include "driver/uart.h"
@@ -10,6 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <inttypes.h>
+#include <strings.h>
 #include <stdbool.h>
 #include <sys/stat.h>
 #include <unistd.h>
