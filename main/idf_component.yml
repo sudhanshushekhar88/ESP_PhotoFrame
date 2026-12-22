@@ -8,3 +8,4 @@ dependencies:
   espressif/cjson: "^1.7.19"
   espressif/esp_hosted: ">=2.12,<3.0"
   espressif/esp_wifi_remote: ">=1.6,<2.0"
+  espressif/esp_video: "^2.6.0"\n
