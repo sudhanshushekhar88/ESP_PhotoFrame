@@ -12,6 +12,17 @@ Minimal ESP-IDF firmware for Waveshare ESP32-P4-WIFI6-Touch-LCD-X 10.1-inch: ini
 - The scanner accepts case-insensitive `.jpg`, `.jpeg`, and `.png` extensions. The decoder supports baseline JPEG and PNG; progressive JPEG is not supported.
 - PSRAM is enabled for large image-decoding buffers, and FAT long filenames are enabled up to 255 characters.
 
+## Preparing photos for reliable decoding
+
+The photo decoder accepts baseline (non-progressive) JPEG and PNG. Photos copied directly from a phone or camera may contain large metadata blocks or use an unsupported JPEG encoding. Prepare originals on the PC before copying them to the TF card:
+
+```powershell
+python -m pip install Pillow
+python tools\prepare_photos.py "C:\PhotoSource" "E:\Photos"
+```
+
+Copy the generated `.jpg` files and matching `.json` sidecars from `E:\Photos` into the TF card's `Photos\` folder. The preparation tool normalizes orientation, fits images to 1280x800 without cropping, strips image metadata from the rendered JPEG, and writes baseline JPEG output. Keep the original photos elsewhere.
+
 ## USB ports
 - **USB TO UART Type-C:** Connect this port to the computer for firmware flashing and serial monitor.
 - **Separate USB OTG Type-C:** This is the USB host port for a flash drive. Use a USB-C OTG-to-USB-A adapter.
