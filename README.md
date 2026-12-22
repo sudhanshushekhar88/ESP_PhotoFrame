@@ -23,6 +23,25 @@ python tools\prepare_photos.py "C:\PhotoSource" "E:\Photos"
 
 Copy the generated `.jpg` files and matching `.json` sidecars from `E:\Photos` into the TF card's `Photos\` folder. The preparation tool normalizes orientation, fits images to 1280x800 without cropping, strips image metadata from the rendered JPEG, and writes baseline JPEG output. Keep the original photos elsewhere.
 
+## Serial photo transfer from Windows (COM3)
+
+The firmware branch includes a serial receiver that writes files directly to the onboard TF card at `/sdcard/Photos`. The Windows client is `tools/serial_photo_transfer.py`. This avoids needing a TF-card reader or a Windows drive letter.
+
+1. Build and flash the firmware with the serial receiver enabled. The receiver starts only after the TF card mounts successfully.
+2. Install the Windows client dependency:
+   ```powershell
+   py -m pip install pyserial
+   ```
+3. Close ESP-IDF monitor or any other program holding COM3.
+4. Transfer a prepared folder or individual image(s):
+   ```powershell
+   py tools\serial_photo_transfer.py --port COM3 "C:\PhotoExport"
+   ```
+   Default UART is 115200 baud. The client includes JPG/JPEG/PNG files and JSON sidecars in a selected folder.
+5. Keep the frame powered and do not reset/disconnect during transfer. Files are written to a temporary file first; CRC32 is checked before the destination is replaced. The firmware rescans the slideshow after a completed image transfer.
+
+The protocol limits a single file to 16 MiB and accepts flat basenames with JPG/JPEG/PNG/JSON extensions. A file with the same basename on the TF card is replaced only after transfer integrity passes. UART0 console log output may be interleaved with ACK bytes; the client filters for ACK/NAK. COM3 is exclusive during transfer and cannot be used by the serial monitor at the same time.
+
 ## USB ports
 - **USB TO UART Type-C:** Connect this port to the computer for firmware flashing and serial monitor.
 - **Separate USB OTG Type-C:** This is the USB host port for a flash drive. Use a USB-C OTG-to-USB-A adapter.
