@@ -5,6 +5,7 @@
 #include "wifi_mgr.h"
 #include "weather_mgr.h"
 #include "music_mgr.h"
+#include "camera_mgr.h"
 #include "serial_photo_transfer.h"
 #include "bsp/esp32_p4_wifi6_touch_lcd_x.h"
 #include "bsp/display.h"
@@ -91,7 +92,7 @@ void app_main(void)
     }
     bsp_display_backlight_on();
 
-    ESP_ERROR_CHECK(esp_lv_decoder_init(&s_decoder));
+    /* Camera sensor initialization follows display setup: CSI shares the board I2C/LDO. */\n    esp_err_t camera_err = camera_mgr_init();\n    if (camera_err != ESP_OK) ESP_LOGW(TAG, "Camera preview unavailable: %s", esp_err_to_name(camera_err));\n\n    ESP_ERROR_CHECK(esp_lv_decoder_init(&s_decoder));
     lv_fs_storage_register();
     ui_init();
 

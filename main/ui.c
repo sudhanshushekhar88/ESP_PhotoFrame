@@ -1,6 +1,6 @@
 #include "ui.h"
 #include "dpf_config.h"
-#include "control.h"
+#include "control.h"\n#include "camera_mgr.h"
 #include "bsp/esp32_p4_wifi6_touch_lcd_x.h"
 #include "lvgl.h"
 #include "esp_log.h"
