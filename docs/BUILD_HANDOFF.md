@@ -101,3 +101,31 @@ Exit the monitor with `Ctrl+]`. The latest boot confirms the TF card mounted and
 - Use the confirmed COM3 only while it remains the board's current USB-UART assignment; recheck Windows if the board is reconnected or the port changes.
 - Keep the original workspace and its existing user files intact. The temporary clone/build location is `C:\piframe-build-src`.
 - The original workspace path has a space and is known to fail with this generated Ninja build; do not retry the same build there without a path-safe solution.
+
+
+## 2026-12-22 runtime-log findings and corrective actions
+
+The supplied COM3 monitor capture shows:
+
+- Display/touch initialize successfully at 1280x800 and the TF card mounts at `/sdcard`.
+- `photo_mgr` indexes two JPEG files under `/sdcard/Photos`. Thus this boot's TF mount and filename scanner are working.
+- `JPEG_DEC` / `lv_decoder_v9` cannot parse either file's JPEG header after the decoder's 1 KiB and 8 KiB header probes. The full image decode never starts. Use `tools/prepare_photos.py` to normalize the camera originals to 1280x800 baseline JPEG before copying them back to `Photos`. Do not format the TF card again; it is already mounted and contains the two images.
+- ESP-Hosted starts with `Transport: SPI` and SPI pins GPIO 9/8/10/7/6/11/12, then fails to find the C6 slave after repeated resets. Waveshare's current board-specific compatibility note identifies the P4-to-C6 link on this board as SDIO, and specifies ESP-IDF 6.0 host dependencies `esp_wifi_remote >=1.6,<2.0` and `esp_hosted >=2.12,<3.0`. The committed defaults now explicitly enable SDIO availability and select SDIO, and disable SPI selection. The locally generated `sdkconfig` can override defaults; back it up and regenerate it before the next build.
+- The Wi-Fi setup HTTP server, hotspot, and weather task do not start after the ESP-Hosted init failure. The geolocation/weather endpoints are not exercised in this capture. Do not troubleshoot weather TLS until Hosted Wi-Fi reports a working link and the station obtains an IP.
+- The UI now raises the POWER OFF button above the Wi-Fi setup overlay and other UI panels after overlay ordering changes. This is a source change; confirm on the physical display after the rebuilt image is flashed.
+
+### Clean configuration, build and deploy
+
+Run from `C:\\piframe-build-src` in the EIM ESP-IDF 6.0.2 shell:
+
+```powershell
+Copy-Item .\sdkconfig .\sdkconfig.before-sdio.bak -ErrorAction SilentlyContinue
+Remove-Item .\sdkconfig -Force -ErrorAction SilentlyContinue
+idf.py fullclean
+idf.py reconfigure
+Select-String -Path .\sdkconfig -Pattern 'ESP_HOSTED_(SDIO|SPI)_HOST_INTERFACE|ESP_HOSTED_PRIV_SDIO_OPTION'
+idf.py build
+idf.py -p COM3 flash monitor
+```
+
+Before flashing, confirm the generated `sdkconfig` has `CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE=y`, `CONFIG_ESP_HOSTED_PRIV_SDIO_OPTION=y` and SPI is not selected. In the boot log, the ESP-Hosted transport must identify SDIO, not SPI. If it still chooses SPI or reports no C6 link, stop and share the generated config lines and full Hosted startup log. The Waveshare board uses factory C6 hosted firmware; do not flash a random or generic C6 image.
